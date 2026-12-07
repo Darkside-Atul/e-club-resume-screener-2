@@ -28,3 +28,4 @@ supabase/.branches/
 /private-resumes/
 /resumes/
 /backups/
+.vercel
