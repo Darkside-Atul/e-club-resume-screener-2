@@ -35,9 +35,9 @@ afterAll(() => db.close());
 
 const campus = (id: string) => `${id}@ashoka.edu.in`;
 
-async function actor(reviewer = false) {
+async function actor(reviewer = false, email?: string) {
   const id = randomUUID();
-  await sql("insert into auth.users values ($1,$2,$3)", [id, campus(id), { role: "reviewer" }]);
+  await sql("insert into auth.users values ($1,$2,$3)", [id, email || campus(id), { role: "reviewer" }]);
   await sql("update profiles set name=$2, student_id='TEST-1' where id=$1", [id, `Test ${id.slice(0, 5)}`]);
   if (reviewer) await sql("update profiles set role='reviewer' where id=$1", [id]);
   return id;
@@ -107,17 +107,18 @@ function finish(job: Lease, result: typeof output | null, error: string | null =
     [job.id, job.lease_token, result, error, retry]);
 }
 
-describe("campus auth and row-level access", () => {
-  it("keeps applicants campus-only while permitting provisioned external reviewers", async () => {
-    const user = await actor();
-    expect(await as("authenticated", user, "select role from profiles")).toEqual([{ role: "applicant" }]);
+describe("email-independent role access", () => {
+  it("allows external applicants and provisioned external reviewers while preserving role boundaries", async () => {
+    const externalApplicantEmail = "applicant@example.invalid";
+    const user = await actor(false, externalApplicantEmail);
+    expect(await as("authenticated", user, "select role from profiles", [], externalApplicantEmail)).toEqual([{ role: "applicant" }]);
     await expect(as("authenticated", user, "update profiles set role='reviewer' where id=$1", [user])).rejects.toThrow(/permission denied/);
-    expect(await as("authenticated", user, "select role from profiles", [], "stale@outside.invalid")).toEqual([]);
+    expect(await as("authenticated", user, "select role from profiles", [], "stale@outside.invalid")).toEqual([{ role: "applicant" }]);
 
     const reviewer = randomUUID();
     const reviewerEmail = "reviewer@example.invalid";
     await sql("insert into auth.users values ($1,$2,$3)", [reviewer, reviewerEmail, {}]);
-    expect(await as("authenticated", reviewer, "select role from profiles", [], reviewerEmail)).toEqual([]);
+    expect(await as("authenticated", reviewer, "select role from profiles", [], reviewerEmail)).toEqual([{ role: "applicant" }]);
     await sql("update profiles set role='reviewer' where id=$1", [reviewer]);
     expect(await as("authenticated", reviewer, "select role from profiles", [], reviewerEmail)).toEqual([{ role: "reviewer" }]);
     expect(await as("authenticated", reviewer, "select id from projects", [], reviewerEmail)).toEqual([]);

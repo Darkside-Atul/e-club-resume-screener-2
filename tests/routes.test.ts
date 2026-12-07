@@ -56,44 +56,67 @@ beforeEach(() => {
   vi.unstubAllGlobals();
   vi.stubEnv("APP_URL", origin);
   vi.stubEnv("DEMO_MODE", "false");
-  vi.stubEnv("AUTHORIZED_EMAIL_DOMAIN", "ashoka.edu.in");
   vi.stubEnv("MAX_RESUME_MB", "10");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://database.example.invalid");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "test-only-publishable");
 });
 
 describe("server guards", () => {
-  it("restricts applicant sign-in and registration to campus email addresses", async () => {
-    const signInForm = new FormData();
-    signInForm.set("email", "test@example.com");
-    signInForm.set("password", "correct-horse-battery");
-    signInForm.set("role", "applicant");
-    expect(await signInPassword({}, signInForm)).toEqual({ error: "Enter a valid @ashoka.edu.in email address." });
-
-    const signUpForm = new FormData();
-    signUpForm.set("email", "test@ashoka.edu.in");
-    signUpForm.set("password", "short");
-    signUpForm.set("role", "reviewer");
-    expect(await signUpPassword({}, signUpForm)).toEqual({ error: "Choose a password between 8 and 72 characters." });
-    expect(userDb).not.toHaveBeenCalled();
-  });
-
-  it("creates applicant accounts through Supabase email confirmation", async () => {
+  it("creates applicant accounts with external email addresses through Supabase confirmation", async () => {
     const signUp = vi.fn().mockResolvedValue({ data: { user: { id: studentId }, session: null }, error: null });
     userDb.mockResolvedValue({ auth: { signUp } });
     const form = new FormData();
-    form.set("email", "Applicant@ashoka.edu.in");
+    form.set("email", "Applicant@example.com");
     form.set("password", "a-secure-test-password");
     form.set("role", "reviewer");
 
     await expect(signUpPassword({}, form)).resolves.toEqual({
-      success: "If this campus email can be registered, we’ve sent a confirmation link. Check your inbox to continue.",
+      success: "If this email can be registered, we’ve sent a confirmation link. Check your inbox to continue.",
     });
     expect(signUp).toHaveBeenCalledWith({
-      email: "applicant@ashoka.edu.in",
+      email: "applicant@example.com",
       password: "a-secure-test-password",
       options: { emailRedirectTo: `${origin}/auth/callback` },
     });
+  });
+
+  it("allows confirmed external applicant sign-in and routes by the saved role", async () => {
+    const maybeSingle = vi.fn().mockResolvedValue({ data: { role: "applicant" }, error: null });
+    const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle };
+    const signInWithPassword = vi.fn().mockResolvedValue({
+      data: { user: { id: studentId, email: "applicant@example.com", email_confirmed_at: "confirmed" } }, error: null,
+    });
+    userDb.mockResolvedValue({ auth: { signInWithPassword, signOut: vi.fn() }, from: vi.fn().mockReturnValue(query) });
+    const form = new FormData();
+    form.set("email", "applicant@example.com");
+    form.set("password", "correct-horse-battery");
+    form.set("role", "applicant");
+    await expect(signInPassword({}, form)).rejects.toThrow("redirect:/projects");
+  });
+
+  it("accepts confirmed external applicants through the auth callback", async () => {
+    const profileQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: { role: "applicant", name: "External Applicant", student_id: "EXT-1" },
+      }),
+    };
+    const signOut = vi.fn();
+    userDb.mockResolvedValue({
+      auth: {
+        exchangeCodeForSession: vi.fn().mockResolvedValue({
+          data: { user: { id: studentId, email: "applicant@example.com", email_confirmed_at: "confirmed" } },
+          error: null,
+        }),
+        signOut,
+      },
+      from: vi.fn().mockReturnValue(profileQuery),
+    });
+
+    const response = await callback(new Request(`${origin}/auth/callback?code=confirmation-code`));
+    expect(response.headers.get("location")).toBe(`${origin}/projects`);
+    expect(signOut).not.toHaveBeenCalled();
   });
 
   it("refuses Google OAuth for reviewer accounts", async () => {
@@ -117,7 +140,7 @@ describe("server guards", () => {
       provider: "google",
       options: {
         redirectTo: "https://redirect-proxy.example/auth/callback",
-        queryParams: { hd: "ashoka.edu.in", prompt: "select_account" },
+        queryParams: { prompt: "select_account" },
       },
     });
   });
@@ -157,11 +180,11 @@ describe("server guards", () => {
     await expect(requireSession("reviewer")).rejects.toThrow("redirect:/projects");
   });
 
-  it("allows external confirmed reviewers but keeps applicants campus-only", async () => {
+  it("allows confirmed external applicants and reviewers", async () => {
     claim("reviewer", "person@elsewhere.invalid");
     await expect(requireSession("reviewer")).resolves.toMatchObject({ profile: { role: "reviewer" } });
     claim("applicant", "person@elsewhere.invalid");
-    await expect(requireSession("applicant")).rejects.toThrow("redirect:/applicant/login");
+    await expect(requireSession("applicant")).resolves.toMatchObject({ profile: { role: "applicant" } });
     claim("reviewer", "test@ashoka.edu.in", false);
     await expect(requireSession("reviewer")).rejects.toThrow("redirect:/sign-in");
   });

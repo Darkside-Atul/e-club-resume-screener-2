@@ -1,4 +1,4 @@
-import { allowedEmail, demoEnabled, publicConfig } from "@/lib/config";
+import { demoEnabled, publicConfig } from "@/lib/config";
 import { userDb } from "@/lib/db";
 
 export async function GET(request: Request) {
@@ -19,10 +19,6 @@ export async function GET(request: Request) {
   if (!profile || (profile.role !== "reviewer" && profile.role !== "applicant")) {
     await db.auth.signOut({ scope: "local" });
     return target("/applicant/login?error=account");
-  }
-  if (profile.role === "applicant" && !allowedEmail(result.data.user.email)) {
-    await db.auth.signOut({ scope: "local" });
-    return target("/applicant/login?error=domain");
   }
   if (profile.role === "reviewer" && result.data.user.app_metadata?.provider === "google") {
     await db.auth.signOut({ scope: "local" });

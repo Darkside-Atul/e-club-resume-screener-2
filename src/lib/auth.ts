@@ -2,7 +2,7 @@ import "server-only";
 
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { allowedEmail, publicConfig } from "./config";
+import { publicConfig } from "./config";
 import { userDb } from "./db";
 import type { Profile } from "./types";
 
@@ -15,7 +15,6 @@ export const session = cache(async () => {
     .select("id,email,name,student_id,role").eq("id", user.id).maybeSingle();
   if (error) throw new Error("profile_lookup_failed");
   if (!data || (data.role !== "reviewer" && data.role !== "applicant")) return null;
-  if (data.role === "applicant" && !allowedEmail(user.email)) return null;
   return { db, profile: data as Profile };
 });
 

@@ -18,25 +18,24 @@ export function SubmitButton({ children, busy = "Saving…", secondary = false }
   </button>;
 }
 
-export function PasswordSignInForm({ domain, enabled, role = "reviewer" }: {
-  domain?: string; enabled: boolean; role?: Profile["role"];
+export function PasswordSignInForm({ enabled, role = "reviewer" }: {
+  enabled: boolean; role?: Profile["role"];
 }) {
   const [state, action] = useActionState(signInPassword, {});
-  const applicantSignIn = role === "applicant";
   return <form action={action} className="form-stack">
     <input type="hidden" name="role" value={role} />
-    <label>{applicantSignIn ? "Campus email" : "Email"} <input name="email" type="email" required autoComplete="email" placeholder={applicantSignIn && domain ? `name@${domain}` : "name@example.com"} disabled={!enabled} maxLength={254} /></label>
+    <label>Email <input name="email" type="email" required autoComplete="email" placeholder="name@example.com" disabled={!enabled} maxLength={254} /></label>
     <label>Password <input name="password" type="password" required autoComplete="current-password" minLength={1} maxLength={72} disabled={!enabled} /></label>
     <Notice state={state} />
     <SubmitButton busy="Signing in…">Sign in <ArrowRight size={17} aria-hidden="true" /></SubmitButton>
   </form>;
 }
 
-export function PasswordSignUpForm({ domain, enabled }: { domain: string; enabled: boolean }) {
+export function PasswordSignUpForm({ enabled }: { enabled: boolean }) {
   const [state, action] = useActionState(signUpPassword, {});
   return <form action={action} className="form-stack">
     <input type="hidden" name="role" value="applicant" />
-    <label>Campus email <input name="email" type="email" required autoComplete="email" placeholder={`name@${domain}`} disabled={!enabled} maxLength={254} /></label>
+    <label>Email <input name="email" type="email" required autoComplete="email" placeholder="name@example.com" disabled={!enabled} maxLength={254} /></label>
     <label>Password <input name="password" type="password" required autoComplete="new-password" minLength={8} maxLength={72} disabled={!enabled} /></label>
     <Notice state={state} />
     <SubmitButton busy="Creating account…">Create applicant account <ArrowRight size={17} aria-hidden="true" /></SubmitButton>
@@ -48,7 +47,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
   const [state, action] = useActionState(updateProfile, {});
   return <form action={action} className="form-stack">
     <label>Full name <input name="name" defaultValue={profile.name} autoComplete="name" maxLength={100} required /></label>
-    <label>Campus email <input type="email" value={profile.email} readOnly /></label>
+    <label>Email <input type="email" value={profile.email} readOnly /></label>
     <label>Student ID <input name="student_id" defaultValue={profile.student_id || ""} maxLength={40} required /></label>
     <Notice state={state} />
     <div><SubmitButton>Save profile</SubmitButton></div>

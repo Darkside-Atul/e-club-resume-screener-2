@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { homeFor, requireSession } from "@/lib/auth";
-import { allowedEmail, appUrl, authorizedDomain, publicConfig } from "@/lib/config";
+import { appUrl, publicConfig } from "@/lib/config";
 import { serviceDb, userDb } from "@/lib/db";
 import { relevantCriteria } from "@/lib/evaluation";
 import { databaseMessage } from "@/lib/http";
@@ -32,14 +32,11 @@ export async function signInPassword(_: FormState, form: FormData): Promise<Form
   const { email, password } = passwordFormValues(form);
   if (!requestedRole.success) return { error: "Choose the correct sign-in page and try again." };
   if (!email.success) return { error: "Enter a valid email address." };
-  if (requestedRole.data === "applicant" && !allowedEmail(email.data)) {
-    return { error: `Enter a valid @${authorizedDomain()} email address.` };
-  }
   if (!password.success) return { error: "Enter your password." };
   const db = await userDb();
   const { data, error } = await db.auth.signInWithPassword({ email: email.data, password: password.data });
   if (error || !data.user) return { error: passwordAuthError(error || {}) };
-  if (!data.user.email_confirmed_at || (requestedRole.data === "applicant" && !allowedEmail(data.user.email))) {
+  if (!data.user.email_confirmed_at) {
     await db.auth.signOut({ scope: "local" });
     return { error: "Invalid email or password." };
   }
@@ -57,7 +54,7 @@ export async function signUpPassword(_: FormState, form: FormData): Promise<Form
   if (!publicConfig()) return { error: "Account creation is unavailable." };
   const email = z.email().safeParse(String(form.get("email") || "").trim().toLowerCase());
   const password = z.string().min(8).max(72).safeParse(form.get("password"));
-  if (!email.success || !allowedEmail(email.data)) return { error: `Use your @${authorizedDomain()} campus email address.` };
+  if (!email.success) return { error: "Enter a valid email address." };
   if (!password.success) return { error: "Choose a password between 8 and 72 characters." };
 
   const db = await userDb();
@@ -74,7 +71,7 @@ export async function signUpPassword(_: FormState, form: FormData): Promise<Form
     return { error: "We couldn’t start account creation. Check your details and try again." };
   }
   if (data.session) redirect("/profile");
-  return { success: "If this campus email can be registered, we’ve sent a confirmation link. Check your inbox to continue." };
+  return { success: "If this email can be registered, we’ve sent a confirmation link. Check your inbox to continue." };
 }
 
 export async function signInGoogle(form: FormData) {
@@ -86,7 +83,7 @@ export async function signInGoogle(form: FormData) {
     provider: "google",
     options: {
       redirectTo: process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL || `${appUrl()}/auth/callback`,
-      queryParams: { hd: authorizedDomain(), prompt: "select_account" },
+      queryParams: { prompt: "select_account" },
     },
   });
   if (error || !data.url) redirect("/applicant/login?error=unavailable");

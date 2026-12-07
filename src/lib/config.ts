@@ -1,14 +1,5 @@
 import "server-only";
 
-export function authorizedDomain() {
-  return (process.env.AUTHORIZED_EMAIL_DOMAIN || "ashoka.edu.in").trim().toLowerCase();
-}
-
-export function allowedEmail(email: string | undefined) {
-  const parts = email?.toLowerCase().split("@");
-  return !!parts?.[0] && parts.length === 2 && parts[1] === authorizedDomain();
-}
-
 export function demoEnabled() {
   return process.env.DEMO_MODE === "true";
 }
