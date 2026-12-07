@@ -112,8 +112,23 @@ describe("email-independent role access", () => {
     const externalApplicantEmail = "applicant@example.invalid";
     const user = await actor(false, externalApplicantEmail);
     expect(await as("authenticated", user, "select role from profiles", [], externalApplicantEmail)).toEqual([{ role: "applicant" }]);
+    expect(await as("authenticated", user, "update profiles set student_id='EXT-1' where id=$1 returning student_id",
+      [user], externalApplicantEmail)).toEqual([{ student_id: "EXT-1" }]);
     await expect(as("authenticated", user, "update profiles set role='reviewer' where id=$1", [user])).rejects.toThrow(/permission denied/);
     expect(await as("authenticated", user, "select role from profiles", [], "stale@outside.invalid")).toEqual([{ role: "applicant" }]);
+
+    const owner = await actor(true);
+    const projectId = await project(owner);
+    expect(await as("authenticated", user, "select id from projects where id=$1", [projectId], externalApplicantEmail))
+      .toEqual([{ id: projectId }]);
+    const applicationPath = await ticket(user, projectId);
+    const applicationId = await submit(user, projectId, applicationPath, 0);
+    expect(await as("authenticated", user, "select id from applications where id=$1", [applicationId], externalApplicantEmail))
+      .toEqual([{ id: applicationId }]);
+
+    const otherApplicant = await actor(false, "other@example.invalid");
+    expect(await as("authenticated", otherApplicant, "select id from applications where id=$1", [applicationId], "other@example.invalid"))
+      .toEqual([]);
 
     const reviewer = randomUUID();
     const reviewerEmail = "reviewer@example.invalid";
@@ -129,7 +144,7 @@ describe("email-independent role access", () => {
     const otherReviewer = await actor(true);
     const otherStudent = await actor();
     expect(await as("authenticated", otherStudent, "select id from applications where id=$1", [application])).toEqual([]);
-    expect(await as("authenticated", student, "select id from applications where id=$1", [application])).toEqual([]);
+    expect(await as("authenticated", student, "select id from applications where id=$1", [application])).toEqual([{ id: application }]);
     expect(await as("authenticated", otherReviewer, "select id from projects where id=$1", [projectId])).toEqual([]);
     expect(await as("authenticated", reviewer, "select id from projects where id=$1", [projectId])).toEqual([{ id: projectId }]);
     expect(await as("authenticated", student, "select * from project_rubrics where project_id=$1", [projectId])).toEqual([]);
