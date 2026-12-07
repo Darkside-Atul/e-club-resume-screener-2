@@ -42,7 +42,7 @@ export default async function ProjectReview({ params, searchParams }: {
   const { data: candidateData, error: candidateError } = await db.from("applications")
     .select("id,applicant_name,applicant_email,created_at:submitted_at,profile")
     .eq("project_id", project.id).eq("source", "upload")
-    .order("created_at", { ascending: false }).limit(100);
+    .order("submitted_at", { ascending: false }).limit(100);
   if (candidateError) throw new Error("candidate_profiles_load_failed");
   const href = `/reviewer/${project.id}`;
   const exportReady = deadlinePassed(project.deadline);
